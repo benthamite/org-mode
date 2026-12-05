@@ -9956,6 +9956,40 @@ two
 
 ;;; LaTeX-related functions.
 
+(ert-deftest test-org/latex-preview-compiler ()
+  "Test that a preview preamble suits the program compiling it."
+  (should (equal "pdflatex"
+                 (org--latex-preview-compiler
+                  '("latex -interaction nonstopmode -output-directory %o %f"))))
+  (should (equal "xelatex"
+                 (org--latex-preview-compiler
+                  '("/usr/bin/xelatex -no-pdf -output-directory %o %f"))))
+  (should-not (org--latex-preview-compiler '("mytex %f")))
+  (should-not (org--latex-preview-compiler #'ignore))
+  (require 'ox-latex)
+  ;; A document compiled with LuaLaTeX is still previewed with the
+  ;; program of the preview process, so its preamble must not load
+  ;; packages that only LuaLaTeX and XeLaTeX accept.
+  (let ((org-latex-compiler "lualatex")
+        (org-latex-default-packages-alist
+         '(("" "fontspec" t ("lualatex" "xelatex"))
+           ("" "amssymb" t ("pdflatex"))))
+        (org-latex-packages-alist nil))
+    (with-temp-buffer
+      (org-mode)
+      (let ((preamble
+             (org-latex-make-preamble
+              (org--latex-preview-export-info '("latex %f"))
+              org-format-latex-header 'snippet)))
+        (should (string-match-p "amssymb" preamble))
+        (should-not (string-match-p "fontspec" preamble)))
+      ;; An unknown program leaves the document's compiler in place.
+      (let ((preamble
+             (org-latex-make-preamble
+              (org--latex-preview-export-info '("mytex %f"))
+              org-format-latex-header 'snippet)))
+        (should (string-match-p "fontspec" preamble))))))
+
 (ert-deftest test-org/format-latex-as-html ()
   "Test shell special characters escaping in `org-format-latex-as-html'."
   ;; printf is only available in POSIX-compatible shells.

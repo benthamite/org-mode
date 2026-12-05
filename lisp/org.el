@@ -16830,13 +16830,13 @@ a HTML file."
 	 (post-clean (or (plist-get processing-info :post-clean)
 			 '(".dvi" ".xdv" ".pdf" ".tex" ".aux" ".log"
 			   ".svg" ".png" ".jpg" ".jpeg" ".out")))
+	 (latex-compiler (plist-get processing-info :latex-compiler))
 	 (latex-header
 	  (or (plist-get processing-info :latex-header)
 	      (org-latex-make-preamble
-	       (org-export-get-environment (org-export-get-backend 'latex))
+	       (org--latex-preview-export-info latex-compiler)
 	       org-format-latex-header
 	       'snippet)))
-	 (latex-compiler (plist-get processing-info :latex-compiler))
 	 (tmpdir temporary-file-directory)
 	 (texfilebase (make-temp-name
 		       (expand-file-name "orgtex" tmpdir)))
@@ -16897,6 +16897,34 @@ a HTML file."
 	(when (file-exists-p (concat texfilebase e))
 	  (delete-file (concat texfilebase e))))
       image-output-file)))
+
+(defun org--latex-preview-export-info (commands)
+  "Return the LaTeX export environment for a preview compiled by COMMANDS.
+COMMANDS is the `:latex-compiler' value of an entry of
+`org-preview-latex-process-alist'.
+
+The preamble of a preview must suit the program that compiles it,
+which need not be the document's `org-latex-compiler'.  So when the
+compiler COMMANDS run is known, it replaces the document's one in the
+returned plist, and `org-latex-make-preamble' then keeps only the
+packages meant for it."
+  (let ((info (org-export-get-environment (org-export-get-backend 'latex)))
+	(compiler (org--latex-preview-compiler commands)))
+    (if compiler (plist-put info :latex-compiler compiler) info)))
+
+(defun org--latex-preview-compiler (commands)
+  "Return the member of `org-latex-compilers' that COMMANDS run.
+COMMANDS is the `:latex-compiler' value of an entry of
+`org-preview-latex-process-alist'.  Return nil when it is a function
+or when its first command runs an unknown program."
+  (let ((command (car-safe commands)))
+    (when (stringp command)
+      (cdr (assoc (file-name-base (car (split-string command)))
+		  '(("latex" . "pdflatex")
+		    ("pdflatex" . "pdflatex")
+		    ("xelatex" . "xelatex")
+		    ("lualatex" . "lualatex")
+		    ("dvilualatex" . "lualatex")))))))
 
 (defun org-splice-latex-header (tpl def-pkg pkg snippets-p &optional extra)
   "Fill a LaTeX header template TPL.
