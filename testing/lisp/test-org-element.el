@@ -5117,6 +5117,34 @@ Text
     (org-test-with-temp-text "* headline\n:DRAWER:\nparagraph\n:END:"
       (org-element-cache-map #'car :granularity 'element)))))
 
+(defvar org-batch-test)
+(defvar warning-minimum-log-level)
+(ert-deftest test-org-element/cache-map-missing-headline ()
+  "Test `org-element-cache-map' when the headline cache misses a headline."
+  (org-test-with-temp-text "* H1\n* H2\n* H3\n* H4"
+    (let ((org-element-use-cache t)
+          (org-batch-test nil)
+          (warning-minimum-log-level :emergency)
+          (org--warnings nil)
+          (parses 0)
+          titles)
+      (org-element-cache-reset)
+      (org-element-cache-map #'ignore)
+      (search-forward "H3")
+      (avl-tree-delete org-element--headline-cache (org-element-at-point))
+      (cl-decf org-element--headline-cache-size)
+      (setq org-element--cache-gapless nil)
+      (cl-letf* ((parse-to (symbol-function 'org-element--parse-to))
+                 ((symbol-function 'org-element--parse-to)
+                  (lambda (&rest args)
+                    (when (> (cl-incf parses) 1000)
+                      (error "Endless loop"))
+                    (apply parse-to args))))
+        (org-element-cache-map
+         (lambda (el) (push (org-element-property :raw-value el) titles) nil)))
+      (should (equal '("H1" "H2" "H3" "H4") (nreverse titles)))
+      (should (= 1 (length org--warnings))))))
+
 (ert-deftest test-org-element/cache ()
   "Test basic expectations and common pitfalls for cache."
   ;; Shift positions.

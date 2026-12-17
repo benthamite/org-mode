@@ -8214,6 +8214,10 @@ the cache."
                    ;; returned non-nil).
                    (last-match t)
                    continue-flag
+                   ;; Position and cache size at the last cache gap, and
+                   ;; position of the last gap that made us reset the
+                   ;; cache.
+                   gap-start gap-size gap-reset
                    ;; Generic regexp to search next potential match.  If it
                    ;; is a cons of (regexp . 'match-beg), we are 100% sure
                    ;; that the match beginning is the existing element
@@ -8425,6 +8429,29 @@ the cache."
 		                (setq prev data)
                               (setq prev nil)))
                         ;; DATA is after START.  Fill the gap.
+                        ;;
+                        ;; Coming back to the same gap with nothing
+                        ;; added to the tree means that the parser
+                        ;; finds an element the tree we walk does not
+                        ;; have, as when a headline is in
+                        ;; `org-element--cache' but not in
+                        ;; `org-element--headline-cache'.  Parsing
+                        ;; again would then loop forever.
+                        (if (not (and (eq start gap-start)
+                                      (eq (cache-size) gap-size)))
+                            (setq gap-start start
+                                  gap-size (cache-size))
+                          (when (eq start gap-reset)
+                            (error "Cannot fill the gap in Org element cache at %S in %S"
+                                   start (buffer-name)))
+                          (setq gap-reset start
+                                gap-start nil)
+                          (org-element--cache-warn
+                           "Cache misses an element at %S in %S (granularity: %S).  Resetting.
+If this warning appears regularly, please report the warning text to Org mode mailing list (M-x org-submit-bug-report)."
+                           start (buffer-name) granularity)
+                          (org-with-base-buffer nil
+                            (org-element-cache-reset)))
                         (if (org-element-type-p
                              (org-element--parse-to start)
                              '(plain-list table))
